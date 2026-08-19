@@ -1,0 +1,1689 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EBE.exe — Skootır Kovalamacası</title>
+<style>
+  :root{
+    --void:#08090c;
+    --panel:#111319;
+    --panel-2:#161a22;
+    --line:#2a2f3a;
+    --hot:#ff3b3b;
+    --hot-dim:#7a1414;
+    --cold:#3ba7ff;
+    --cold-dim:#123a5c;
+    --gold:#ffcf4d;
+    --text:#e8ecf3;
+    --text-dim:#8891a3;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{
+    width:100%; height:100%; overflow:hidden;
+    background:var(--void); color:var(--text);
+    font-family:'Segoe UI', 'Arial Narrow', sans-serif;
+    user-select:none;
+  }
+  #game-root{position:relative; width:100vw; height:100vh; overflow:hidden;}
+  #vignette{
+    position:absolute; inset:0; z-index:35; pointer-events:none; display:none;
+    background: radial-gradient(ellipse at 50% 55%, transparent 55%, rgba(0,0,0,.32) 100%);
+  }
+  #vignette.active{display:block;}
+
+  /* ---------- MENU ---------- */
+  #menu{
+    position:absolute; inset:0; z-index:50;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:
+      radial-gradient(ellipse at 50% 0%, #1a2130 0%, var(--void) 60%);
+    text-align:center;
+  }
+  #menu::before{
+    content:""; position:absolute; inset:0;
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size:48px 48px;
+    opacity:.12;
+    mask-image:radial-gradient(ellipse at 50% 40%, black 0%, transparent 70%);
+  }
+  .brand{
+    font-size:64px; font-weight:900; letter-spacing:-2px;
+    font-family:'Arial Narrow', Impact, sans-serif;
+    color:var(--text);
+    text-shadow: 0 0 30px rgba(255,59,59,.35);
+    position:relative; z-index:2;
+  }
+  .brand span{color:var(--hot);}
+  .tagline{
+    color:var(--text-dim); font-size:15px; letter-spacing:3px;
+    text-transform:uppercase; margin-top:8px; position:relative; z-index:2;
+  }
+  #playBtn{
+    margin-top:46px; position:relative; z-index:2;
+    padding:18px 56px; font-size:22px; font-weight:800; letter-spacing:2px;
+    text-transform:uppercase; color:var(--void);
+    background:linear-gradient(135deg, var(--gold), #ff9d3b);
+    border:none; border-radius:6px; cursor:pointer;
+    box-shadow:0 8px 0 #b8811f, 0 12px 24px rgba(0,0,0,.5);
+    transition:transform .08s ease;
+  }
+  #playBtn:active{transform:translateY(6px); box-shadow:0 2px 0 #b8811f;}
+  #playBtn:hover{filter:brightness(1.08);}
+  .menu-info{
+    margin-top:34px; display:flex; gap:26px; position:relative; z-index:2;
+    color:var(--text-dim); font-size:13px; flex-wrap:wrap; justify-content:center; max-width:640px;
+  }
+  .menu-info b{color:var(--text);}
+
+  /* ---------- CASE OPENING ---------- */
+  #case-screen{
+    position:absolute; inset:0; z-index:60;
+    display:none; flex-direction:column; align-items:center; justify-content:center;
+    background:var(--void);
+  }
+  #case-screen.active{display:flex;}
+  .case-title{
+    font-size:14px; letter-spacing:6px; text-transform:uppercase;
+    color:var(--text-dim); margin-bottom:26px;
+  }
+  #reel-viewport{
+    width:640px; max-width:92vw; height:150px;
+    position:relative; overflow:hidden;
+    background:var(--panel);
+    border:2px solid var(--line);
+    border-radius:8px;
+  }
+  #reel-viewport::before, #reel-viewport::after{
+    content:""; position:absolute; top:0; bottom:0; width:120px; z-index:5; pointer-events:none;
+  }
+  #reel-viewport::before{left:0; background:linear-gradient(90deg, var(--panel), transparent);}
+  #reel-viewport::after{right:0; background:linear-gradient(270deg, var(--panel), transparent);}
+  #reel-pointer{
+    position:absolute; left:50%; top:0; bottom:0; width:4px; margin-left:-2px;
+    background:var(--gold); z-index:6; box-shadow:0 0 14px var(--gold);
+  }
+  #reel-pointer::before, #reel-pointer::after{
+    content:""; position:absolute; left:50%; margin-left:-8px;
+    border-left:8px solid transparent; border-right:8px solid transparent;
+  }
+  #reel-pointer::before{top:-2px; border-top:10px solid var(--gold);}
+  #reel-pointer::after{bottom:-2px; border-bottom:10px solid var(--gold);}
+  #reel-track{
+    position:absolute; top:0; left:0; height:100%;
+    display:flex; align-items:center;
+    will-change:transform;
+  }
+  .reel-item{
+    width:130px; height:118px; margin:0 8px; flex-shrink:0;
+    border-radius:6px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    font-weight:900; font-size:20px; letter-spacing:1px;
+    border:2px solid;
+  }
+  .reel-item.kacan{ background:linear-gradient(160deg, var(--cold-dim), #0d1720); border-color:var(--cold); color:#bfe3ff;}
+  .reel-item.ebe{ background:linear-gradient(160deg, var(--hot-dim), #200909); border-color:var(--hot); color:#ffd0d0;}
+  .reel-item .ico{font-size:34px; margin-bottom:6px;}
+  #case-result{
+    margin-top:28px; font-size:26px; font-weight:900; letter-spacing:1px; text-align:center;
+    opacity:0; transition:opacity .4s ease;
+  }
+  #case-result.show{opacity:1;}
+  #case-result.role-ebe{color:var(--hot); text-shadow:0 0 20px rgba(255,59,59,.5);}
+  #case-result.role-kacan{color:var(--cold); text-shadow:0 0 20px rgba(59,167,255,.5);}
+  #case-sub{color:var(--text-dim); font-size:13px; margin-top:8px; opacity:0; transition:opacity .4s ease .1s;}
+  #case-sub.show{opacity:1;}
+  #enterMapBtn{
+    margin-top:30px; padding:14px 40px; font-size:16px; font-weight:800; letter-spacing:1.5px;
+    text-transform:uppercase; color:var(--void); background:var(--text);
+    border:none; border-radius:5px; cursor:pointer; opacity:0; pointer-events:none;
+    transition:opacity .3s ease;
+  }
+  #enterMapBtn.show{opacity:1; pointer-events:auto;}
+
+  /* ---------- HUD ---------- */
+  #hud{position:absolute; inset:0; z-index:30; pointer-events:none; display:none;}
+  #hud.active{display:block;}
+  #timer-wrap{
+    position:absolute; top:18px; left:50%; transform:translateX(-50%);
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+  }
+  #timer{
+    font-size:44px; font-weight:900; letter-spacing:1px;
+    color:var(--text); background:rgba(10,11,15,.6);
+    padding:4px 26px; border-radius:8px; border:1px solid var(--line);
+    font-variant-numeric:tabular-nums;
+    text-shadow:0 2px 6px rgba(0,0,0,.6);
+  }
+  #timer.freeze{color:var(--gold);}
+  #timer.hunt{color:var(--hot);}
+  #phase-label{
+    font-size:12px; letter-spacing:4px; text-transform:uppercase; color:var(--text-dim);
+  }
+  #role-badge{
+    position:absolute; top:18px; left:18px;
+    padding:8px 16px; border-radius:6px; font-weight:800; font-size:14px; letter-spacing:1px;
+    border:1px solid var(--line); background:rgba(10,11,15,.6);
+  }
+  #role-badge.role-ebe{color:var(--hot); border-color:var(--hot-dim);}
+  #role-badge.role-kacan{color:var(--cold); border-color:var(--cold-dim);}
+  #stat-box{
+    position:absolute; top:66px; left:18px;
+    padding:8px 16px; border-radius:6px; font-size:13px; color:var(--text-dim);
+    border:1px solid var(--line); background:rgba(10,11,15,.6);
+  }
+  #stat-box b{color:var(--text);}
+  #crosshair{
+    position:absolute; top:50%; left:50%; width:10px; height:10px;
+    margin:-5px 0 0 -5px; border-radius:50%;
+    background:#000; border:2px solid rgba(255,255,255,.85);
+    box-shadow:0 0 0 1px rgba(0,0,0,.6);
+  }
+  #minimap{
+    position:absolute; bottom:18px; right:18px; width:180px; height:180px;
+    background:rgba(10,11,15,.7); border:1px solid var(--line); border-radius:8px;
+    overflow:hidden;
+  }
+  #minimap canvas{width:100%; height:100%; display:block;}
+  #catch-flash{
+    position:absolute; inset:0; background:var(--hot); opacity:0; pointer-events:none;
+  }
+  #tagged-banner{
+    position:absolute; top:120px; left:50%; transform:translate(-50%,-10px);
+    font-size:22px; font-weight:900; color:var(--hot); text-shadow:0 0 12px rgba(255,59,59,.7);
+    opacity:0; transition:opacity .3s ease, transform .3s ease;
+    background:rgba(10,11,15,.7); padding:8px 20px; border-radius:6px; border:1px solid var(--hot-dim);
+  }
+  #tagged-banner.show{opacity:1; transform:translate(-50%,0);}
+
+  #stamina-wrap{
+    position:absolute; bottom:26px; left:50%; transform:translateX(-50%);
+    width:230px; text-align:center;
+  }
+  #stamina-label{
+    font-size:10px; letter-spacing:3px; text-transform:uppercase; color:var(--text-dim);
+    margin-bottom:4px;
+  }
+  #stamina-track{
+    height:10px; border-radius:5px; background:rgba(10,11,15,.7);
+    border:1px solid var(--line); overflow:hidden;
+  }
+  #stamina-fill{
+    height:100%; width:100%; border-radius:5px;
+    background:linear-gradient(90deg,#3ba7ff,#7fe3ff);
+    transition:width .08s linear, background .2s ease;
+  }
+  #stamina-fill.low{background:linear-gradient(90deg,#ff9d3b,#ffcf4d);}
+  #stamina-fill.empty{background:#5a2727;}
+
+  /* ---------- END SCREEN ---------- */
+  #end-screen{
+    position:absolute; inset:0; z-index:70; display:none;
+    flex-direction:column; align-items:center; justify-content:center;
+    background:rgba(4,5,7,.92); backdrop-filter:blur(4px);
+    text-align:center;
+  }
+  #end-screen.active{display:flex;}
+  #end-title{font-size:48px; font-weight:900; letter-spacing:-1px;}
+  #end-title.win{color:var(--cold); text-shadow:0 0 24px rgba(59,167,255,.5);}
+  #end-title.lose{color:var(--hot); text-shadow:0 0 24px rgba(255,59,59,.5);}
+  #end-sub{color:var(--text-dim); margin-top:10px; font-size:15px;}
+  #restartBtn{
+    margin-top:34px; padding:14px 44px; font-size:16px; font-weight:800; letter-spacing:1.5px;
+    text-transform:uppercase; color:var(--void); background:var(--gold);
+    border:none; border-radius:5px; cursor:pointer;
+  }
+
+  /* ---------- pointer lock hint ---------- */
+  #lock-hint{
+    position:absolute; inset:0; z-index:40; display:none;
+    align-items:center; justify-content:center; background:rgba(4,5,7,.7);
+    color:var(--text); font-size:18px; font-weight:700; letter-spacing:1px; text-align:center;
+    cursor:pointer;
+  }
+  #lock-hint.active{display:flex;}
+  #lock-hint span{background:rgba(10,11,15,.6); padding:16px 28px; border-radius:8px; border:1px solid var(--line);}
+
+  /* ---------- PLATFORM SEÇİMİ ---------- */
+  #platform-screen{
+    position:absolute; inset:0; z-index:55; display:none;
+    flex-direction:column; align-items:center; justify-content:center;
+    background:var(--void); text-align:center;
+  }
+  #platform-screen.active{display:flex;}
+  .platform-title{
+    font-size:16px; letter-spacing:5px; text-transform:uppercase;
+    color:var(--text-dim); margin-bottom:28px;
+  }
+  .platform-choices{display:flex; gap:22px; flex-wrap:wrap; justify-content:center;}
+  .platform-btn{
+    width:190px; padding:26px 18px; font-size:18px; font-weight:800; letter-spacing:1.5px;
+    text-transform:uppercase; color:var(--text); background:var(--panel);
+    border:2px solid var(--line); border-radius:10px; cursor:pointer;
+    transition:border-color .15s ease, transform .08s ease;
+  }
+  .platform-btn .ico{display:block; font-size:34px; margin-bottom:10px;}
+  .platform-btn:hover{border-color:var(--gold);}
+  .platform-btn:active{transform:translateY(3px);}
+
+  /* ---------- MOBİL KONTROLLER ---------- */
+  #mobile-controls{
+    position:absolute; inset:0; z-index:45; display:none; pointer-events:none;
+  }
+  #mobile-controls.active{display:block;}
+  #joystick-zone{
+    position:absolute; left:26px; bottom:26px; width:132px; height:132px;
+    border-radius:50%; background:rgba(20,22,28,.4); border:2px solid rgba(255,255,255,.18);
+    pointer-events:auto; touch-action:none;
+  }
+  #joystick-thumb{
+    position:absolute; left:50%; top:50%; width:56px; height:56px; margin:-28px 0 0 -28px;
+    border-radius:50%; background:rgba(230,164,23,.55); border:2px solid rgba(255,255,255,.35);
+    transition:transform .04s linear;
+  }
+  #action-buttons{
+    position:absolute; right:28px; bottom:30px; display:flex; flex-direction:column; gap:16px;
+    align-items:center; pointer-events:none;
+  }
+  .action-btn{
+    width:78px; height:78px; border-radius:50%; pointer-events:auto; touch-action:none;
+    display:flex; align-items:center; justify-content:center;
+    font-size:13px; font-weight:900; letter-spacing:.5px; text-transform:uppercase;
+    color:var(--text); border:2px solid var(--line); background:rgba(20,22,28,.55);
+    user-select:none;
+  }
+  #btnTag{
+    background:rgba(122,20,20,.55); border-color:var(--hot); color:#ffd0d0; display:none;
+  }
+  #btnTag.show{display:flex;}
+  #btnRun:active, #btnTag:active{filter:brightness(1.3);}
+
+  canvas#game-canvas{display:block; background:#cfe6f7;}
+</style>
+</head>
+<body>
+<div id="game-root">
+
+  <!-- MENU -->
+  <div id="menu">
+    <div class="brand">EBE<span>.</span>KAÇAN</div>
+    <div class="tagline">skootır kovalamacası</div>
+    <button id="playBtn">OYNA</button>
+    <div class="menu-info">
+      <div><b>WASD</b> hareket</div>
+      <div><b>Fare</b> bakış</div>
+      <div><b>Sol Shift</b> sprint</div>
+      <div><b>Sol Tık</b> etiketle (ebeyken)</div>
+      <div><b>5:00</b> hayatta kal</div>
+    </div>
+  </div>
+
+  <!-- PLATFORM SEÇİMİ -->
+  <div id="platform-screen">
+    <div class="platform-title">mobil mi, pc mi?</div>
+    <div class="platform-choices">
+      <button class="platform-btn" id="choosePC"><span class="ico">🖥️</span>PC</button>
+      <button class="platform-btn" id="chooseMobile"><span class="ico">📱</span>MOBİL</button>
+    </div>
+  </div>
+
+  <!-- CASE OPENING -->
+  <div id="case-screen">
+    <div class="case-title">rol belirleniyor</div>
+    <div id="reel-viewport">
+      <div id="reel-pointer"></div>
+      <div id="reel-track"></div>
+    </div>
+    <div id="case-result"></div>
+    <div id="case-sub"></div>
+    <button id="enterMapBtn">HARİTAYA GİR</button>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="timer-wrap">
+      <div id="timer">00:10</div>
+      <div id="phase-label">HAZIRLIK</div>
+    </div>
+    <div id="role-badge">EBE</div>
+    <div id="stat-box">Kaçan: <b id="stat-remaining">0</b> / <b id="stat-total">0</b></div>
+    <div id="crosshair"></div>
+    <div id="tagged-banner">EBE OLDUN!</div>
+    <div id="stamina-wrap">
+      <div id="stamina-label">Stamina</div>
+      <div id="stamina-track"><div id="stamina-fill"></div></div>
+    </div>
+    <div id="minimap"><canvas id="minimap-canvas" width="180" height="180"></canvas></div>
+  </div>
+
+  <div id="vignette"></div>
+  <div id="catch-flash"></div>
+
+  <!-- MOBİL KONTROLLER -->
+  <div id="mobile-controls">
+    <div id="joystick-zone"><div id="joystick-thumb"></div></div>
+    <div id="action-buttons">
+      <div class="action-btn" id="btnTag">EBELE</div>
+      <div class="action-btn" id="btnRun">KOŞ</div>
+    </div>
+  </div>
+
+  <div id="lock-hint"><span>Fareyi kilitlemek için tıkla</span></div>
+
+  <!-- END SCREEN -->
+  <div id="end-screen">
+    <div id="end-title">KAZANDIN</div>
+    <div id="end-sub">Açıklama</div>
+    <button id="restartBtn">TEKRAR OYNA</button>
+  </div>
+
+  <canvas id="game-canvas"></canvas>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* =========================================================================
+   EBE.KAÇAN — tek dosyalık basit FPS-tarzı etiket (tag) oyunu
+   v3: gündüz aydınlatma, yol/kaldırım/bahçe zemin dokusu, sokak lambaları,
+   trafik ışıkları, dükkan cepheli binalar, dengelenmiş hareket hızları
+   ========================================================================= */
+
+const canvas = document.getElementById('game-canvas');
+const ctx = canvas.getContext('2d');
+function resize(){ canvas.width = innerWidth; canvas.height = innerHeight; }
+resize();
+window.addEventListener('resize', resize);
+
+/* ---------------- HARİTA ---------------- */
+const MAP_SIZE = 32;
+const TILE = 64;
+let MAP = [];
+
+function buildMap(){
+  const g = [];
+  for(let y=0;y<MAP_SIZE;y++) g.push(new Array(MAP_SIZE).fill(1));
+
+  for(let y=0;y<MAP_SIZE;y++){
+    for(let x=0;x<MAP_SIZE;x++){
+      if(x%6===2 || x%6===3) g[y][x]=0;
+      if(y%6===2 || y%6===3) g[y][x]=0;
+    }
+  }
+  function carve(x,y){
+    if(x>0 && x<MAP_SIZE-1 && y>0 && y<MAP_SIZE-1) g[y][x]=0;
+  }
+  for(let by=0; by<MAP_SIZE; by+=6){
+    for(let bx=0; bx<MAP_SIZE; bx+=6){
+      const isDeadEnd = Math.random() < 0.45;
+      const len = isDeadEnd ? 2 + Math.floor(Math.random()*2) : 4;
+      for(let i=0;i<len;i++){
+        carve(bx+2+i, by+ ( (bx/6)%2===0 ? 1 : 4) );
+      }
+    }
+  }
+  for(let x=0;x<MAP_SIZE;x++){ g[0][x]=1; g[MAP_SIZE-1][x]=1; }
+  for(let y=0;y<MAP_SIZE;y++){ g[y][0]=1; g[y][MAP_SIZE-1]=1; }
+  return g;
+}
+MAP = buildMap();
+
+/* ---- girilebilir dükkan/market içleri ---- */
+const IS_SHOP = [];
+for(let y=0;y<MAP_SIZE;y++) IS_SHOP.push(new Array(MAP_SIZE).fill(false));
+for(let by=0; by<MAP_SIZE; by+=6){
+  for(let bx=0; bx<MAP_SIZE; bx+=6){
+    if(Math.random() > 0.55) continue;
+    const doorAxisX = Math.random()<0.5;
+    const leftSide = Math.random()<0.5;
+    const topSide = Math.random()<0.5;
+    let qx, qy, extX, extY;
+    if(doorAxisX){
+      // kapı x ekseninde sokağa açılıyor; y her zaman binanın en derin (sokağa değmeyen) sırasında kalıyor
+      qx = bx + (leftSide ? 1 : 4);
+      qy = by + (topSide ? 0 : 5);
+      extX = leftSide ? qx-1 : qx+1;
+      extY = qy;
+    } else {
+      // kapı y ekseninde sokağa açılıyor; x her zaman binanın en derin sütununda kalıyor
+      qy = by + (topSide ? 1 : 4);
+      qx = bx + (leftSide ? 0 : 5);
+      extY = topSide ? qy-1 : qy+1;
+      extX = qx;
+    }
+    const cells = [[qx,qy],[extX,extY]];
+    let ok = true;
+    for(const [cx,cy] of cells){
+      if(cx<=0||cy<=0||cx>=MAP_SIZE-1||cy>=MAP_SIZE-1){ ok=false; break; }
+    }
+    if(!ok) continue;
+    for(const [cx,cy] of cells){
+      MAP[cy][cx] = 0;
+      IS_SHOP[cy][cx] = true;
+    }
+  }
+}
+
+/* ---- dükkanı çevreleyen dış duvarlar: ayrı bina gibi görünsün diye işaretlenir ---- */
+const IS_SHOP_WALL = [];
+for(let y=0;y<MAP_SIZE;y++) IS_SHOP_WALL.push(new Array(MAP_SIZE).fill(false));
+for(let y=1;y<MAP_SIZE-1;y++){
+  for(let x=1;x<MAP_SIZE-1;x++){
+    if(MAP[y][x]!==1) continue;
+    if(IS_SHOP[y-1][x] || IS_SHOP[y+1][x] || IS_SHOP[y][x-1] || IS_SHOP[y][x+1]){
+      IS_SHOP_WALL[y][x] = true;
+    }
+  }
+}
+
+function tileAt(wx, wy){
+  const tx = Math.floor(wx / TILE);
+  const ty = Math.floor(wy / TILE);
+  if(tx<0||ty<0||tx>=MAP_SIZE||ty>=MAP_SIZE) return 1;
+  return MAP[ty][tx];
+}
+function isWalkable(wx, wy){ return tileAt(wx,wy) === 0; }
+function findOpenTiles(){
+  const tiles=[];
+  for(let y=1;y<MAP_SIZE-1;y++) for(let x=1;x<MAP_SIZE-1;x++) if(MAP[y][x]===0) tiles.push({x,y});
+  return tiles;
+}
+const OPEN_TILES = findOpenTiles();
+
+/* ---- zemin sınıflandırma: yol / kaldırım / bahçe ---- */
+const IS_SIDEWALK = [];
+const IS_GARDEN = [];
+for(let y=0;y<MAP_SIZE;y++){
+  IS_SIDEWALK.push(new Array(MAP_SIZE).fill(false));
+  IS_GARDEN.push(new Array(MAP_SIZE).fill(false));
+}
+for(let y=1;y<MAP_SIZE-1;y++){
+  for(let x=1;x<MAP_SIZE-1;x++){
+    if(MAP[y][x]!==0) continue;
+    if(IS_SHOP[y][x]) continue;
+    let nearWall = (MAP[y-1][x]===1)||(MAP[y+1][x]===1)||(MAP[y][x-1]===1)||(MAP[y][x+1]===1);
+    if(nearWall){
+      IS_SIDEWALK[y][x] = true;
+      // kaldırımların bir kısmını binalara bitişik küçük bahçelere çevir
+      if(((x*13+y*7)%9===0)) { IS_GARDEN[y][x]=true; IS_SIDEWALK[y][x]=false; }
+    }
+  }
+}
+
+/* ---- sokak lambaları / trafik ışıkları (dekoratif objeler) ---- */
+const PROPS = [];
+for(let y=1;y<MAP_SIZE-1;y++){
+  for(let x=1;x<MAP_SIZE-1;x++){
+    if(MAP[y][x]!==0) continue;
+    const isIntersectionAnchor = (x%6===2 && y%6===2) &&
+      MAP[y][x+1]===0 && MAP[y+1][x]===0 && MAP[y+1][x+1]===0;
+    if(isIntersectionAnchor){
+      if(Math.random()<0.6){
+        PROPS.push({type:'trafficlight', x:x*TILE+TILE*0.18, y:y*TILE+TILE*0.18, seed:Math.random()*10});
+      }
+      continue;
+    }
+    if(IS_SIDEWALK[y][x] && (x*3+y*7)%11===0){
+      PROPS.push({type:'streetlight', x:x*TILE+TILE*0.5, y:y*TILE+TILE*0.5, seed:Math.random()*10});
+    }
+  }
+}
+
+/* ---- bahçe ve sokak ağaçları ---- */
+for(let y=1;y<MAP_SIZE-1;y++){
+  for(let x=1;x<MAP_SIZE-1;x++){
+    if(MAP[y][x]!==0) continue;
+    if(IS_GARDEN[y][x] && (x*19+y*29)%3===0){
+      PROPS.push({type:'tree', x:x*TILE+TILE*0.5+((x%2)?10:-10), y:y*TILE+TILE*0.5+((y%2)?10:-10), seed:Math.random()*10});
+    } else if(IS_SIDEWALK[y][x] && (x*11+y*17)%23===0){
+      PROPS.push({type:'tree', x:x*TILE+TILE*0.5, y:y*TILE+TILE*0.5, seed:Math.random()*10});
+    }
+  }
+}
+
+/* ---- dükkan/market içi raflar + yiyecek-içecek dekorları ---- */
+const FOOD_EMOJI = ['🍎','🍞','🥛','🍊','🥕','🍇','🧃','🍌','🥖','🍅','🧀','🍫'];
+const SHELF_ITEM_SETS = [['🥫','🍞','🧴'],['🍎','🍊','🥕'],['🧃','🥛','🧀'],['🍇','🍌','🍫'],['🥖','🍅','🥫']];
+for(let y=1;y<MAP_SIZE-1;y++){
+  for(let x=1;x<MAP_SIZE-1;x++){
+    if(!IS_SHOP[y][x]) continue;
+    const items = SHELF_ITEM_SETS[(x*5+y*3)%SHELF_ITEM_SETS.length];
+    PROPS.push({type:'shelf', x:x*TILE+TILE*0.24, y:y*TILE+TILE*0.5, seed:Math.random()*10, items});
+    const emoji = FOOD_EMOJI[(x*3+y*5)%FOOD_EMOJI.length];
+    PROPS.push({type:'fooditem', x:x*TILE+TILE*0.74, y:y*TILE+TILE*0.32, seed:Math.random()*10, emoji});
+  }
+}
+
+/* ---------------- PATHFINDING (BFS, 4 yönlü ızgara) ---------------- */
+function tkey(x,y){ return x+','+y; }
+function worldToTile(x,y){ return {x:Math.floor(x/TILE), y:Math.floor(y/TILE)}; }
+function tileCenter(t){ return {x:t.x*TILE+TILE/2, y:t.y*TILE+TILE/2}; }
+
+function bfsFlood(startTile, maxSteps){
+  const dist = new Map();
+  const parent = new Map();
+  const order = [];
+  const sk = tkey(startTile.x, startTile.y);
+  dist.set(sk, 0);
+  order.push(startTile);
+  let qi = 0;
+  const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+  while(qi < order.length){
+    const cur = order[qi++];
+    const ck = tkey(cur.x,cur.y);
+    const d = dist.get(ck);
+    if(d >= maxSteps) continue;
+    for(const [dx,dy] of dirs){
+      const nx=cur.x+dx, ny=cur.y+dy;
+      if(nx<0||ny<0||nx>=MAP_SIZE||ny>=MAP_SIZE) continue;
+      if(MAP[ny][nx]!==0) continue;
+      const nk = tkey(nx,ny);
+      if(!dist.has(nk)){
+        dist.set(nk, d+1);
+        parent.set(nk, cur);
+        order.push({x:nx,y:ny});
+      }
+    }
+  }
+  return {dist, parent, order};
+}
+
+function reconstructPath(parentMap, startTile, endTile){
+  const path = [endTile];
+  let cur = endTile;
+  let guard = 0;
+  while(!(cur.x===startTile.x && cur.y===startTile.y)){
+    const p = parentMap.get(tkey(cur.x,cur.y));
+    if(!p) return null;
+    path.push(p);
+    cur = p;
+    if(++guard > 4000) return null;
+  }
+  path.reverse();
+  return path;
+}
+
+function hasLOS(x1,y1,x2,y2){
+  const dist = Math.hypot(x2-x1, y2-y1);
+  const steps = Math.max(1, Math.ceil(dist/10));
+  for(let i=1;i<steps;i++){
+    const t = i/steps;
+    if(!isWalkable(x1+(x2-x1)*t, y1+(y2-y1)*t)) return false;
+  }
+  return true;
+}
+
+const STEER_OFFSETS = [0, 0.35,-0.35, 0.7,-0.7, 1.05,-1.05, 1.4,-1.4, 1.9,-1.9, 2.4,-2.4, 2.9,-2.9];
+function steerMove(e, desiredAngle, maxDist){
+  for(const off of STEER_OFFSETS){
+    const ang = desiredAngle + off;
+    const nx = e.x + Math.cos(ang)*maxDist;
+    const ny = e.y + Math.sin(ang)*maxDist;
+    if(isWalkable(nx, ny)){
+      e.x = nx; e.y = ny;
+      e.angle = desiredAngle;
+      e.stuckTimer = 0;
+      return true;
+    }
+  }
+  e.stuckTimer = (e.stuckTimer||0) + 1;
+  return false;
+}
+function moveToward(e, tx, ty, maxDist){
+  const dx=tx-e.x, dy=ty-e.y;
+  const d=Math.hypot(dx,dy);
+  if(d<1) return;
+  const ang=Math.atan2(dy,dx);
+  steerMove(e, ang, Math.min(d,maxDist));
+}
+
+/* ---------------- OYUNCU / BOT VARLIKLARI ---------------- */
+const PLAYER_RADIUS = 14;
+const TAG_RADIUS = 34;
+const MOVE_SPEED = 92;            // düşürülmüş baz hız
+const RUN_SPEED_MULT_EBE = 1.0;   // ebe artık aşırı hızlı değil
+const SPRINT_MULT = 1.5;          // dengelenmiş sprint çarpanı
+
+const BOT_NAMES = ["Kerem","Aslı","Toprak","Ece","Deniz","Berk","Yaren","Mert","Ilgın","Kaya","Sena","Umut"];
+
+let entities = [];
+let player = null;
+
+function randomOpenPos(){
+  const t = OPEN_TILES[Math.floor(Math.random()*OPEN_TILES.length)];
+  return { x: t.x*TILE + TILE/2, y: t.y*TILE + TILE/2 };
+}
+
+function makeEntities(totalBots){
+  entities = [];
+  const p = randomOpenPos();
+  player = {
+    id:'player', isPlayer:true, isEbe:false,
+    x:p.x, y:p.y, angle:0, name:"Sen", speed: MOVE_SPEED,
+    hue: 200, pitch: 0
+  };
+  entities.push(player);
+  for(let i=0;i<totalBots;i++){
+    const pos = randomOpenPos();
+    entities.push({
+      id:'bot'+i, isPlayer:false, isEbe:false,
+      x:pos.x, y:pos.y, angle: Math.random()*Math.PI*2,
+      name: BOT_NAMES[i % BOT_NAMES.length]+ (i>=BOT_NAMES.length? (i+1):''),
+      speed: MOVE_SPEED * (0.88 + Math.random()*0.3),
+      hue: 190 + Math.random()*60,
+      path: [], pathIndex: 0, replanTimer: Math.random()*0.4,
+      stuckTimer: 0
+    });
+  }
+}
+
+/* ---------------- CASE OPENING (rol seçimi) ---------------- */
+const playBtn = document.getElementById('playBtn');
+const menu = document.getElementById('menu');
+const caseScreen = document.getElementById('case-screen');
+const reelTrack = document.getElementById('reel-track');
+const caseResult = document.getElementById('case-result');
+const caseSub = document.getElementById('case-sub');
+const enterMapBtn = document.getElementById('enterMapBtn');
+
+const TOTAL_BOTS = 7;
+const EBE_COUNT_START = 1;
+
+let playerIsEbe = false;
+
+function buildReel(finalIsEbe){
+  reelTrack.innerHTML = '';
+  const N = 40;
+  const stopIndex = 32;
+  for(let i=0;i<N;i++){
+    const isEbe = (i===stopIndex) ? finalIsEbe : Math.random() < 0.35;
+    const div = document.createElement('div');
+    div.className = 'reel-item ' + (isEbe?'ebe':'kacan');
+    div.innerHTML = isEbe
+      ? '<div class="ico">🛴💢</div><div>EBE</div>'
+      : '<div class="ico">🏃‍♂️</div><div>KAÇAN</div>';
+    reelTrack.appendChild(div);
+  }
+  return {stopIndex};
+}
+
+function openCase(){
+  caseScreen.classList.add('active');
+  caseResult.classList.remove('show');
+  caseSub.classList.remove('show');
+  caseResult.className = '';
+  enterMapBtn.classList.remove('show');
+
+  playerIsEbe = Math.random() < (EBE_COUNT_START/(TOTAL_BOTS+1));
+  const {stopIndex} = buildReel(playerIsEbe);
+  const ITEM_W = 130+16;
+
+  const viewportWidth = document.getElementById('reel-viewport').clientWidth;
+  const targetX = -(stopIndex*ITEM_W + ITEM_W/2 - viewportWidth/2);
+
+  reelTrack.style.transition = 'none';
+  reelTrack.style.transform = 'translateX(0px)';
+  void reelTrack.offsetWidth;
+
+  reelTrack.style.transition = 'transform 3.6s cubic-bezier(.12,.85,.15,1)';
+  reelTrack.style.transform = `translateX(${targetX}px)`;
+
+  setTimeout(()=>{
+    caseResult.textContent = playerIsEbe ? "EBE ÇIKTI!" : "KAÇAN ÇIKTI!";
+    caseResult.classList.add(playerIsEbe? 'role-ebe':'role-kacan');
+    caseResult.classList.add('show');
+    caseSub.textContent = playerIsEbe
+      ? "Skootırla diğerlerini kovala. 10 saniye sonra avlanma başlar."
+      : "10 saniye donma süresi var, sonra ebe seni kovalamaya başlayacak.";
+    caseSub.classList.add('show');
+    enterMapBtn.classList.add('show');
+  }, 3750);
+}
+
+const platformScreen = document.getElementById('platform-screen');
+const choosePCBtn = document.getElementById('choosePC');
+const chooseMobileBtn = document.getElementById('chooseMobile');
+const mobileControls = document.getElementById('mobile-controls');
+const joystickZone = document.getElementById('joystick-zone');
+const joystickThumb = document.getElementById('joystick-thumb');
+const btnRun = document.getElementById('btnRun');
+const btnTag = document.getElementById('btnTag');
+
+playBtn.addEventListener('click', ()=>{
+  menu.style.display='none';
+  platformScreen.classList.add('active');
+});
+
+choosePCBtn.addEventListener('click', ()=>{
+  GAME.isMobile = false;
+  platformScreen.classList.remove('active');
+  openCase();
+});
+chooseMobileBtn.addEventListener('click', ()=>{
+  GAME.isMobile = true;
+  platformScreen.classList.remove('active');
+  openCase();
+});
+
+/* ---------------- GAME STATE ---------------- */
+const GAME = {
+  running:false,
+  freezeTime: 10,
+  matchTime: 5*60,
+  phase: 'freeze',
+  timeLeft: 10,
+  keys: {},
+  pointerLocked:false,
+  stamina: 100,
+  maxStamina: 100,
+  sprintLocked: false,
+  bobTimer: 0,
+  bobOffset: 0,
+  isMobile: false,
+  joystick: {active:false, x:0, y:0, pointerId:null},
+  lookPointerId: null,
+  lookLast: null,
+};
+const STAMINA_DRAIN = 30;
+const STAMINA_REGEN = 16;
+const SPRINT_UNLOCK_AT = 18;
+
+const hud = document.getElementById('hud');
+const timerEl = document.getElementById('timer');
+const phaseLabelEl = document.getElementById('phase-label');
+const roleBadge = document.getElementById('role-badge');
+const statRemaining = document.getElementById('stat-remaining');
+const statTotal = document.getElementById('stat-total');
+const taggedBanner = document.getElementById('tagged-banner');
+const catchFlash = document.getElementById('catch-flash');
+const lockHint = document.getElementById('lock-hint');
+const endScreen = document.getElementById('end-screen');
+const endTitle = document.getElementById('end-title');
+const endSub = document.getElementById('end-sub');
+const restartBtn = document.getElementById('restartBtn');
+const minimapCanvas = document.getElementById('minimap-canvas');
+const mmCtx = minimapCanvas.getContext('2d');
+const vignette = document.getElementById('vignette');
+const staminaFill = document.getElementById('stamina-fill');
+
+function fmtTime(s){
+  s = Math.max(0, Math.ceil(s));
+  const m = Math.floor(s/60);
+  const sec = s%60;
+  return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0');
+}
+
+enterMapBtn.addEventListener('click', startMatch);
+
+function startMatch(){
+  caseScreen.classList.remove('active');
+  makeEntities(TOTAL_BOTS);
+
+  if(playerIsEbe){
+    player.isEbe = true;
+  } else {
+    const bots = entities.filter(e=>!e.isPlayer);
+    bots[Math.floor(Math.random()*bots.length)].isEbe = true;
+  }
+
+  GAME.phase = 'freeze';
+  GAME.timeLeft = GAME.freezeTime;
+  GAME.matchTimeLeft = GAME.matchTime;
+  GAME.running = true;
+  GAME.stamina = GAME.maxStamina;
+  GAME.sprintLocked = false;
+  GAME.bobTimer = 0; GAME.bobOffset = 0;
+
+  updateRoleBadge();
+  statTotal.textContent = entities.filter(e=>!e.isEbe).length;
+  statRemaining.textContent = entities.filter(e=>!e.isEbe).length;
+
+  hud.classList.add('active');
+  vignette.classList.add('active');
+
+  if(GAME.isMobile){
+    mobileControls.classList.add('active');
+    lockHint.classList.remove('active');
+  } else {
+    lockHint.classList.add('active');
+  }
+
+  lastFrame = performance.now();
+  requestAnimationFrame(loop);
+}
+
+function updateRoleBadge(){
+  roleBadge.textContent = player.isEbe ? 'EBE' : 'KAÇAN';
+  roleBadge.className = player.isEbe ? 'role-ebe' : 'role-kacan';
+  if(GAME.isMobile){
+    btnTag.classList.toggle('show', player.isEbe);
+  }
+}
+
+/* ---------------- INPUT ---------------- */
+window.addEventListener('keydown', e=>{ GAME.keys[e.code]=true; });
+window.addEventListener('keyup', e=>{ GAME.keys[e.code]=false; });
+
+canvas.addEventListener('click', ()=>{
+  if(GAME.isMobile) return;
+  if(GAME.running && !GAME.pointerLocked){
+    canvas.requestPointerLock();
+  }
+});
+lockHint.addEventListener('click', ()=>{
+  canvas.requestPointerLock();
+});
+document.addEventListener('pointerlockchange', ()=>{
+  GAME.pointerLocked = document.pointerLockElement === canvas;
+  lockHint.classList.toggle('active', GAME.running && !GAME.pointerLocked);
+});
+window.addEventListener('mousemove', e=>{
+  if(GAME.pointerLocked){
+    player.angle += e.movementX * 0.0028;
+    player.pitch -= e.movementY * 0.9;
+    const maxPitch = canvas.height*0.32;
+    if(player.pitch>maxPitch) player.pitch=maxPitch;
+    if(player.pitch<-maxPitch) player.pitch=-maxPitch;
+  }
+});
+window.addEventListener('mousedown', e=>{
+  if(GAME.isMobile) return;
+  if(e.button!==0) return;
+  if(!GAME.pointerLocked || !GAME.running) return;
+  if(GAME.phase !== 'hunt') return;
+  if(!player.isEbe) return;
+  tryTag();
+});
+
+function tryTag(){
+  let best=null, bestDist=Infinity;
+  for(const e of entities){
+    if(e===player || e.isEbe) continue;
+    const dx=e.x-player.x, dy=e.y-player.y;
+    const dist=Math.hypot(dx,dy);
+    if(dist < TAG_RADIUS+10 && dist<bestDist){
+      const angToTarget = Math.atan2(dy,dx);
+      let diff = Math.abs(normalizeAngle(angToTarget - player.angle));
+      if(diff < 0.9){ best=e; bestDist=dist; }
+    }
+  }
+  if(best){ makeEbe(best); flashCatch(); }
+}
+
+function normalizeAngle(a){
+  while(a> Math.PI) a-=Math.PI*2;
+  while(a<-Math.PI) a+=Math.PI*2;
+  return a;
+}
+
+function flashCatch(){
+  catchFlash.style.transition='none';
+  catchFlash.style.opacity='0.35';
+  requestAnimationFrame(()=>{
+    catchFlash.style.transition='opacity .5s ease';
+    catchFlash.style.opacity='0';
+  });
+}
+
+function tryTagMobile(){
+  let best=null, bestDist=Infinity;
+  for(const e of entities){
+    if(e===player || e.isEbe) continue;
+    const dist=Math.hypot(e.x-player.x, e.y-player.y);
+    if(dist < TAG_RADIUS+40 && dist<bestDist){ best=e; bestDist=dist; }
+  }
+  if(best){ makeEbe(best); flashCatch(); }
+}
+
+function setupMobileControls(){
+  const maxR = 46;
+  function updateJoystick(e){
+    const rect = joystickZone.getBoundingClientRect();
+    const cx = rect.left+rect.width/2, cy = rect.top+rect.height/2;
+    let dx = e.clientX-cx, dy = e.clientY-cy;
+    const dist = Math.hypot(dx,dy);
+    if(dist>maxR){ dx = dx/dist*maxR; dy = dy/dist*maxR; }
+    joystickThumb.style.transform = `translate(${dx}px,${dy}px)`;
+    GAME.joystick.x = dx/maxR;
+    GAME.joystick.y = dy/maxR;
+  }
+  function endJoystick(e){
+    if(GAME.joystick.pointerId===e.pointerId){
+      GAME.joystick.active=false; GAME.joystick.pointerId=null;
+      GAME.joystick.x=0; GAME.joystick.y=0;
+      joystickThumb.style.transform='translate(0px,0px)';
+    }
+  }
+  joystickZone.addEventListener('pointerdown', e=>{
+    GAME.joystick.active=true; GAME.joystick.pointerId=e.pointerId;
+    try{ joystickZone.setPointerCapture(e.pointerId); }catch(err){}
+    updateJoystick(e);
+  });
+  joystickZone.addEventListener('pointermove', e=>{
+    if(GAME.joystick.pointerId===e.pointerId) updateJoystick(e);
+  });
+  joystickZone.addEventListener('pointerup', endJoystick);
+  joystickZone.addEventListener('pointercancel', endJoystick);
+
+  canvas.addEventListener('pointerdown', e=>{
+    if(!GAME.isMobile || !GAME.running) return;
+    if(GAME.lookPointerId===null){
+      GAME.lookPointerId = e.pointerId;
+      GAME.lookLast = {x:e.clientX, y:e.clientY};
+    }
+  });
+  canvas.addEventListener('pointermove', e=>{
+    if(!GAME.isMobile || GAME.lookPointerId!==e.pointerId) return;
+    const dx = e.clientX-GAME.lookLast.x, dy = e.clientY-GAME.lookLast.y;
+    GAME.lookLast = {x:e.clientX, y:e.clientY};
+    player.angle += dx*0.0045;
+    player.pitch -= dy*1.4;
+    const maxPitch = canvas.height*0.32;
+    if(player.pitch>maxPitch) player.pitch=maxPitch;
+    if(player.pitch<-maxPitch) player.pitch=-maxPitch;
+  });
+  function endLook(e){ if(GAME.lookPointerId===e.pointerId) GAME.lookPointerId=null; }
+  canvas.addEventListener('pointerup', endLook);
+  canvas.addEventListener('pointercancel', endLook);
+
+  btnRun.addEventListener('pointerdown', e=>{ e.preventDefault(); GAME.keys['ShiftLeft']=true; });
+  btnRun.addEventListener('pointerup', ()=>{ GAME.keys['ShiftLeft']=false; });
+  btnRun.addEventListener('pointercancel', ()=>{ GAME.keys['ShiftLeft']=false; });
+
+  btnTag.addEventListener('pointerdown', e=>{
+    e.preventDefault();
+    if(GAME.running && GAME.phase==='hunt' && player.isEbe) tryTagMobile();
+  });
+}
+setupMobileControls();
+
+function makeEbe(entity){
+  entity.isEbe = true;
+  entity.path = []; entity.pathIndex = 0; entity.replanTimer = 0;
+  if(entity===player){
+    updateRoleBadge();
+    taggedBanner.classList.add('show');
+    setTimeout(()=>taggedBanner.classList.remove('show'), 1800);
+  }
+  const remaining = entities.filter(e=>!e.isEbe).length;
+  statRemaining.textContent = remaining;
+  if(remaining===0){
+    endMatch('ebe');
+  }
+}
+
+/* ---------------- BOT AI (pathfinding tabanlı) ---------------- */
+const CHASE_REPLAN = 0.35;
+const FLEE_REPLAN = 0.4;
+const WANDER_REPLAN_MIN = 1.4;
+const DETECT_RADIUS_TILES = 8;
+
+function followPath(e, dt, speed){
+  if(!e.path || e.pathIndex >= e.path.length) return false;
+  const wpTile = e.path[e.pathIndex];
+  const wp = tileCenter(wpTile);
+  const d = Math.hypot(wp.x-e.x, wp.y-e.y);
+  if(d < 10){
+    e.pathIndex++;
+    if(e.pathIndex >= e.path.length) return false;
+  }
+  const wp2 = tileCenter(e.path[Math.min(e.pathIndex, e.path.length-1)]);
+  moveToward(e, wp2.x, wp2.y, speed*dt);
+  return true;
+}
+
+function stepEntity(e, dt){
+  if(e.isPlayer) return;
+  if(GAME.phase==='freeze'){
+    if(e.isEbe) return;
+  }
+  e.replanTimer -= dt;
+
+  if(e.isEbe){
+    // gerçek oyuncuyu gördüyse onu tam kovala; göremiyorsa diğer hedeflere git
+    let target=null, bd=Infinity;
+    const realPlayer = entities.find(x=>x.isPlayer);
+    if(realPlayer && !realPlayer.isEbe){
+      const dp = Math.hypot(realPlayer.x-e.x, realPlayer.y-e.y);
+      if(dp < TILE*11 && hasLOS(e.x,e.y,realPlayer.x,realPlayer.y)){
+        target = realPlayer; bd = dp;
+      }
+    }
+    if(!target){
+      for(const o of entities){
+        if(o===e || o.isEbe) continue;
+        const d=Math.hypot(o.x-e.x,o.y-e.y);
+        if(d<bd){bd=d;target=o;}
+      }
+    }
+    if(!target) return;
+    const speed = e.speed*RUN_SPEED_MULT_EBE;
+
+    if(e.stuckTimer > 14){
+      e.path=[]; e.pathIndex=0; e.replanTimer=0; e.stuckTimer=0;
+    }
+
+    if(hasLOS(e.x,e.y,target.x,target.y) && bd < TILE*7){
+      moveToward(e, target.x, target.y, speed*dt);
+      e.path = []; e.pathIndex = 0;
+    } else {
+      if(e.replanTimer<=0 || e.pathIndex>=e.path.length){
+        const startT = worldToTile(e.x,e.y);
+        const endT = worldToTile(target.x,target.y);
+        const flood = bfsFlood(startT, 80);
+        const p = reconstructPath(flood.parent, startT, endT);
+        e.path = p || [];
+        e.pathIndex = 1 < e.path.length ? 1 : 0;
+        e.replanTimer = CHASE_REPLAN + Math.random()*0.15;
+      }
+      if(!followPath(e, dt, speed)){
+        moveToward(e, target.x, target.y, speed*dt);
+      }
+    }
+    if(bd < TAG_RADIUS){ makeEbe(target); }
+    return;
+  }
+
+  let threat=null, bd=Infinity;
+  for(const o of entities){
+    if(o===e || !o.isEbe) continue;
+    const d=Math.hypot(o.x-e.x,o.y-e.y);
+    if(d<bd){bd=d;threat=o;}
+  }
+  const detectRange = TILE*DETECT_RADIUS_TILES;
+
+  if(threat && bd < detectRange){
+    const speed = e.speed*1.08;
+    if(hasLOS(e.x,e.y,threat.x,threat.y)){
+      const awayAngle = Math.atan2(e.y-threat.y, e.x-threat.x);
+      steerMove(e, awayAngle, speed*dt);
+      if(e.stuckTimer > 14){ e.path=[]; e.pathIndex=0; e.replanTimer=0; e.stuckTimer=0; }
+    } else if(e.replanTimer<=0 || e.pathIndex>=e.path.length){
+      const eT = worldToTile(e.x,e.y);
+      const threatT = worldToTile(threat.x,threat.y);
+      const threatFlood = bfsFlood(threatT, 22);
+      const localFlood = bfsFlood(eT, 12);
+      let bestTile=null, bestScore=-Infinity;
+      for(const t of localFlood.order){
+        const k = tkey(t.x,t.y);
+        const distFromThreat = threatFlood.dist.has(k) ? threatFlood.dist.get(k) : 30;
+        const distFromMe = localFlood.dist.get(k);
+        const score = distFromThreat - distFromMe*0.35;
+        if(score>bestScore){ bestScore=score; bestTile=t; }
+      }
+      if(bestTile){
+        const p = reconstructPath(localFlood.parent, eT, bestTile);
+        e.path = p || [];
+        e.pathIndex = 1 < e.path.length ? 1 : 0;
+      }
+      e.replanTimer = FLEE_REPLAN + Math.random()*0.2;
+      followPath(e, dt, speed);
+    } else {
+      followPath(e, dt, speed);
+    }
+  } else {
+    if(e.stuckTimer > 14){
+      e.path=[]; e.pathIndex=0; e.replanTimer=0; e.stuckTimer=0;
+    }
+    if(e.replanTimer<=0 || e.pathIndex>=e.path.length){
+      const eT = worldToTile(e.x,e.y);
+      const flood = bfsFlood(eT, 9);
+      const candidates = flood.order.filter(t=>flood.dist.get(tkey(t.x,t.y))>=5);
+      const pool = candidates.length? candidates : flood.order;
+      const dest = pool[Math.floor(Math.random()*pool.length)];
+      const p = reconstructPath(flood.parent, eT, dest);
+      e.path = p || [];
+      e.pathIndex = 1 < e.path.length ? 1 : 0;
+      e.replanTimer = WANDER_REPLAN_MIN + Math.random()*1.2;
+    }
+    followPath(e, dt, e.speed*0.55);
+  }
+}
+
+function playerMove(dt){
+  let mvx=0, mvy=0;
+  const forward = {x:Math.cos(player.angle), y:Math.sin(player.angle)};
+  const right = {x:Math.cos(player.angle+Math.PI/2), y:Math.sin(player.angle+Math.PI/2)};
+
+  if(GAME.isMobile && GAME.joystick.active){
+    const jx = GAME.joystick.x, jy = GAME.joystick.y;
+    const mag = Math.hypot(jx,jy);
+    if(mag > 0.12){
+      mvx += forward.x*(-jy) + right.x*jx;
+      mvy += forward.y*(-jy) + right.y*jx;
+    }
+  } else {
+    if(GAME.keys['KeyW']){ mvx+=forward.x; mvy+=forward.y; }
+    if(GAME.keys['KeyS']){ mvx-=forward.x; mvy-=forward.y; }
+    if(GAME.keys['KeyA']){ mvx-=right.x; mvy-=right.y; }
+    if(GAME.keys['KeyD']){ mvx+=right.x; mvy+=right.y; }
+  }
+
+  const len = Math.hypot(mvx,mvy);
+  const isMoving = len>0;
+
+  const wantsSprint = isMoving && GAME.keys['ShiftLeft'] && GAME.stamina>0 && !GAME.sprintLocked;
+
+  let speed = player.speed * (player.isEbe? RUN_SPEED_MULT_EBE:1);
+  if(wantsSprint){
+    speed *= SPRINT_MULT;
+    GAME.stamina -= STAMINA_DRAIN*dt;
+    if(GAME.stamina<=0){ GAME.stamina=0; GAME.sprintLocked=true; }
+  } else {
+    GAME.stamina = Math.min(GAME.maxStamina, GAME.stamina + STAMINA_REGEN*dt);
+    if(GAME.sprintLocked && GAME.stamina>=SPRINT_UNLOCK_AT) GAME.sprintLocked=false;
+  }
+  speed *= dt;
+
+  if(isMoving){
+    mvx/=len; mvy/=len;
+    const nx = player.x + mvx*speed;
+    const ny = player.y + mvy*speed;
+    if(isWalkable(nx, player.y)) player.x = nx;
+    if(isWalkable(player.x, ny)) player.y = ny;
+
+    GAME.bobTimer += dt * (wantsSprint? 15 : 9);
+    GAME.bobOffset = Math.sin(GAME.bobTimer) * (wantsSprint? 9 : 4.5);
+  } else {
+    GAME.bobOffset *= 0.85;
+  }
+
+  if(player.isEbe && GAME.phase==='hunt'){
+    for(const o of entities){
+      if(o===player || o.isEbe) continue;
+      const d=Math.hypot(o.x-player.x,o.y-player.y);
+      if(d < PLAYER_RADIUS+10){ makeEbe(o); flashCatch(); }
+    }
+  }
+  if(!player.isEbe && GAME.phase==='hunt'){
+    for(const o of entities){
+      if(!o.isEbe) continue;
+      const d=Math.hypot(o.x-player.x,o.y-player.y);
+      if(d < PLAYER_RADIUS+10){ makeEbe(player); flashCatch(); }
+    }
+  }
+
+  const pct = (GAME.stamina/GAME.maxStamina)*100;
+  staminaFill.style.width = pct+'%';
+  staminaFill.classList.toggle('empty', GAME.stamina<=0.5);
+  staminaFill.classList.toggle('low', GAME.stamina>0.5 && GAME.stamina<35);
+}
+
+/* ---------------- RENDER (raycasting + gündüz aydınlatma) ---------------- */
+const FOV = Math.PI/3;
+const NUM_RAYS_DIV = 2;
+const MAX_DEPTH = 900;
+const FOG_COLOR = {r:198,g:214,b:227}; // gündüz pus rengi
+
+function shadeRGB(rgb, f){
+  return `rgb(${(rgb[0]*f)|0},${(rgb[1]*f)|0},${(rgb[2]*f)|0})`;
+}
+
+function castFloor(horizon){
+  const w = canvas.width, h = canvas.height;
+  if(horizon >= h) return;
+  const colStep = 8;
+  const numCols = Math.ceil(w/colStep);
+  const cosArr = new Float32Array(numCols);
+  const sinArr = new Float32Array(numCols);
+  for(let i=0;i<numCols;i++){
+    const a = player.angle - FOV/2 + ((i*colStep)/w)*FOV;
+    cosArr[i] = Math.cos(a); sinArr[i] = Math.sin(a);
+  }
+  const rowStep = 8;
+  const roadRGB = [96,98,102];
+  const sidewalkRGB = [182,184,184];
+  const gardenRGB = [92,132,72];
+  const shopRGB = [168,122,74];
+  const startY = Math.max(0, Math.ceil(horizon)) + 2;
+  for(let y=startY; y<h; y+=rowStep){
+    const t = (y-horizon)/(h-horizon+1);
+    const distRow = (TILE*115)/Math.max(t,0.025);
+    if(distRow > MAX_DEPTH*1.3) continue;
+    const f = Math.max(0.55, 1-distRow/MAX_DEPTH*0.55);
+    for(let i=0;i<numCols;i++){
+      const wx = player.x + cosArr[i]*distRow;
+      const wy = player.y + sinArr[i]*distRow;
+      const tx = Math.floor(wx/TILE), ty=Math.floor(wy/TILE);
+      if(tx<0||ty<0||tx>=MAP_SIZE||ty>=MAP_SIZE || MAP[ty][tx]!==1 ? false : true) { /* wall: skip */ }
+      if(tx<0||ty<0||tx>=MAP_SIZE||ty>=MAP_SIZE) continue;
+      if(MAP[ty][tx]===1) continue;
+      let rgb = roadRGB;
+      if(IS_SHOP[ty][tx]) rgb = shopRGB;
+      else if(IS_GARDEN[ty][tx]) rgb = gardenRGB;
+      else if(IS_SIDEWALK[ty][tx]) rgb = sidewalkRGB;
+      const tex = ((Math.floor(wx/16)+Math.floor(wy/16))%2===0) ? 1.0 : 0.93;
+      ctx.fillStyle = shadeRGB(rgb, f*tex);
+      ctx.fillRect(i*colStep, y, colStep+1, rowStep+1);
+    }
+  }
+}
+
+function castRays(){
+  const w = canvas.width, h = canvas.height;
+  const horizon = h/2 + player.pitch;
+
+  const skyGrad = ctx.createLinearGradient(0,0,0,Math.max(1,horizon));
+  skyGrad.addColorStop(0, '#bfe0f7');
+  skyGrad.addColorStop(1, '#eaf5ff');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0,0,w,Math.max(0,horizon));
+
+  const groundGrad = ctx.createLinearGradient(0,horizon,0,h);
+  groundGrad.addColorStop(0, '#8a8d90');
+  groundGrad.addColorStop(1, '#5f6265');
+  ctx.fillStyle = groundGrad;
+  ctx.fillRect(0,Math.max(0,horizon),w,h-Math.max(0,horizon));
+
+  castFloor(horizon);
+
+  const numRays = Math.floor(w/NUM_RAYS_DIV);
+  const zbuffer = new Float32Array(numRays);
+  const step = 4;
+
+  for(let i=0;i<numRays;i++){
+    const rayScreenX = i*NUM_RAYS_DIV;
+    const rayAngle = player.angle - FOV/2 + (i/numRays)*FOV;
+    const rdx = Math.cos(rayAngle), rdy = Math.sin(rayAngle);
+
+    let dist = 0, hitVal=0, prevHx=player.x, prevHy=player.y;
+    let hx=player.x, hy=player.y;
+    while(dist < MAX_DEPTH){
+      prevHx=hx; prevHy=hy;
+      hx += rdx*step; hy += rdy*step; dist += step;
+      if(tileAt(hx,hy)===1){ hitVal=1; break; }
+    }
+    const corrected = dist * Math.cos(rayAngle - player.angle);
+    zbuffer[i] = corrected;
+    if(hitVal===1){
+      const wallH = Math.min(h*1.9, (TILE*440) / (corrected+1));
+      let shade = Math.max(0.42, 1 - corrected/MAX_DEPTH*0.75);
+
+      const crossedX = Math.floor(prevHx/TILE) !== Math.floor(hx/TILE);
+      const sideMult = crossedX ? 1.0 : 0.8;
+      shade *= sideMult;
+
+      const tx = Math.floor(hx/TILE), ty = Math.floor(hy/TILE);
+      const isShopWall = IS_SHOP_WALL[ty][tx];
+      const tvar = ((tx+ty)%2===0) ? 150:168;
+      let r, g, b;
+      if(isShopWall){
+        r = 172*shade; g = 96*shade; b = 58*shade; // dükkan binası: ayrı, sıcak tuğla tonu
+      } else {
+        r = tvar*shade; g=(tvar+6)*shade; b=(tvar+14)*shade;
+      }
+
+      const fogT = Math.min(1, corrected/MAX_DEPTH);
+      r = r + (FOG_COLOR.r-r)*fogT*0.4;
+      g = g + (FOG_COLOR.g-g)*fogT*0.4;
+      b = b + (FOG_COLOR.b-b)*fogT*0.4;
+
+      const wallY = horizon - wallH/2;
+      ctx.fillStyle = `rgb(${r|0},${g|0},${b|0})`;
+      ctx.fillRect(rayScreenX, wallY, NUM_RAYS_DIV+1, wallH);
+
+      if(isShopWall){
+        // çatı/saçak
+        ctx.fillStyle = `rgba(58,32,20,${0.92*shade})`;
+        ctx.fillRect(rayScreenX, wallY, NUM_RAYS_DIV+1, Math.max(2, wallH*0.06));
+        // tabela/tente şeridi
+        ctx.fillStyle = `rgba(232,192,92,${0.88*shade})`;
+        ctx.fillRect(rayScreenX, wallY + wallH*0.1, NUM_RAYS_DIV+1, wallH*0.055);
+        // vitrin şeridi
+        ctx.fillStyle = `rgba(200,226,240,${0.3*shade})`;
+        ctx.fillRect(rayScreenX, wallY + wallH*0.55, NUM_RAYS_DIV+1, wallH*0.28);
+      } else {
+        // pencere şeridi (cam yansıması)
+        if(Math.floor(hy/20 + hx/20) % 6 === 0){
+          ctx.fillStyle = `rgba(210,232,248,${0.28*shade})`;
+          ctx.fillRect(rayScreenX, wallY + wallH*0.16, NUM_RAYS_DIV+1, wallH*0.09);
+          ctx.fillRect(rayScreenX, wallY + wallH*0.34, NUM_RAYS_DIV+1, wallH*0.09);
+        }
+        // dükkan tabelası / vitrin şeridi
+        const shopHash = ((tx*928371 + ty*128371) % 5 + 5) % 5;
+        if(shopHash===0){
+          const hue = ((tx*47+ty*91) % 360);
+          ctx.fillStyle = `hsla(${hue},70%,${45*shade}%,0.9)`;
+          ctx.fillRect(rayScreenX, wallY + wallH*0.62, NUM_RAYS_DIV+1, wallH*0.14);
+          ctx.fillStyle = `hsla(${hue},60%,${30*shade}%,0.9)`;
+          ctx.fillRect(rayScreenX, wallY + wallH*0.78, NUM_RAYS_DIV+1, wallH*0.2);
+        }
+      }
+    }
+  }
+  return {zbuffer, horizon};
+}
+
+function collectSprites(){
+  const list = [];
+  for(const e of entities){
+    if(e===player) continue;
+    list.push({kind:'entity', e, x:e.x, y:e.y});
+  }
+  for(const p of PROPS){
+    list.push({kind:p.type, p, x:p.x, y:p.y});
+  }
+  return list;
+}
+
+function drawEntitySprite(e, size, shade, screenX, baseY){
+  ctx.save();
+  ctx.translate(screenX, baseY);
+
+  const bodyColor = e.isEbe ? `hsl(0,80%,${45*shade}%)` : `hsl(${e.hue},70%,${50*shade}%)`;
+  const scootColor = `hsl(0,0%,${18*shade+8}%)`;
+
+  ctx.fillStyle = `rgba(0,0,0,${0.3*shade})`;
+  ctx.beginPath();
+  ctx.ellipse(0, size*0.46, size*0.22, size*0.06, 0,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.strokeStyle = scootColor;
+  ctx.lineWidth = Math.max(2, size*0.03);
+  ctx.beginPath();
+  ctx.moveTo(-size*0.14, size*0.40);
+  ctx.lineTo(size*0.10, size*0.40);
+  ctx.moveTo(size*0.08, size*0.40);
+  ctx.lineTo(size*0.08, size*0.10);
+  ctx.lineTo(size*0.02, -size*0.02);
+  ctx.stroke();
+  ctx.fillStyle = scootColor;
+  ctx.beginPath(); ctx.arc(-size*0.14, size*0.40, size*0.045,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(size*0.10, size*0.40, size*0.045,0,Math.PI*2); ctx.fill();
+
+  ctx.fillStyle = bodyColor;
+  ctx.beginPath();
+  ctx.roundRect(-size*0.11, -size*0.10, size*0.22, size*0.34, size*0.06);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, -size*0.22, size*0.12, 0, Math.PI*2);
+  ctx.fill();
+  if(e.isEbe){
+    ctx.fillStyle = '#fff';
+    ctx.font = `900 ${Math.max(10,size*0.14)}px Arial`;
+    ctx.textAlign='center';
+    ctx.fillText('!', 0, -size*0.42);
+  }
+  ctx.restore();
+
+  ctx.fillStyle = e.isEbe ? '#ff8080' : '#123a5c';
+  ctx.font = `${Math.max(10, size*0.11)}px Arial`;
+  ctx.textAlign = 'center';
+  ctx.globalAlpha = shade;
+  ctx.fillText(e.name, screenX, baseY - size*0.55);
+  ctx.globalAlpha = 1;
+}
+
+function drawStreetlight(size, shade, screenX, baseY){
+  ctx.save();
+  ctx.translate(screenX, baseY);
+  ctx.strokeStyle = `rgba(70,72,76,${shade})`;
+  ctx.lineWidth = Math.max(2,size*0.035);
+  ctx.beginPath(); ctx.moveTo(0,size*0.5); ctx.lineTo(0,-size*0.78); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,-size*0.78); ctx.lineTo(size*0.26,-size*0.7); ctx.stroke();
+  const grad = ctx.createRadialGradient(size*0.26,-size*0.68,0, size*0.26,-size*0.68, size*0.24);
+  grad.addColorStop(0, `rgba(255,240,190,${0.55*shade})`);
+  grad.addColorStop(1, `rgba(255,240,190,0)`);
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(size*0.26,-size*0.68, size*0.24,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = `rgba(255,235,175,${shade})`;
+  ctx.beginPath(); ctx.arc(size*0.26,-size*0.68, size*0.06,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawTrafficLight(propSeed, size, shade, screenX, baseY){
+  ctx.save();
+  ctx.translate(screenX, baseY);
+  ctx.strokeStyle = `rgba(45,47,50,${shade})`;
+  ctx.lineWidth = Math.max(2,size*0.03);
+  ctx.beginPath(); ctx.moveTo(0,size*0.5); ctx.lineTo(0,-size*0.92); ctx.stroke();
+  ctx.fillStyle = `rgba(32,34,38,${shade})`;
+  ctx.beginPath(); ctx.roundRect(-size*0.075,-size*1.08, size*0.15, size*0.34, size*0.02); ctx.fill();
+  const now = performance.now();
+  const cycle = ((now/1000 + propSeed) % 6);
+  const activeIdx = cycle<3 ? 0 : (cycle<4.2 ? 1 : 2);
+  const colors = ['#ff4d4d','#ffd24d','#4dff88'];
+  for(let k=0;k<3;k++){
+    ctx.fillStyle = k===activeIdx ? colors[k] : `rgba(255,255,255,0.15)`;
+    ctx.globalAlpha = shade;
+    ctx.beginPath(); ctx.arc(0, -size*1.0 + k*size*0.11, size*0.036,0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+function renderSprites(zbuffer, horizon){
+  const w=canvas.width, h=canvas.height;
+  const raw = collectSprites().map(s=>{
+    const dx=s.x-player.x, dy=s.y-player.y;
+    const dist = Math.hypot(dx,dy);
+    let angle = Math.atan2(dy,dx) - player.angle;
+    angle = normalizeAngle(angle);
+    return {...s, dist, angle};
+  }).filter(s=> Math.abs(s.angle) < FOV/2+0.35)
+    .sort((a,b)=>b.dist-a.dist);
+
+  for(const s of raw){
+    const {dist, angle} = s;
+    const screenX = (0.5 + angle/FOV) * w;
+    const size = Math.min(h*0.95, (TILE*180)/(dist+1));
+    const rayIndex = Math.floor((screenX)/NUM_RAYS_DIV);
+    if(rayIndex>=0 && rayIndex<zbuffer.length && dist > zbuffer[rayIndex]+6) continue;
+
+    const shade = Math.max(0.4, 1 - dist/MAX_DEPTH*0.7);
+
+    if(s.kind==='entity'){
+      const walkBob = Math.sin(performance.now()/140 + s.e.x*0.05) * size*0.015;
+      const baseY = horizon + size*0.05 + walkBob;
+      drawEntitySprite(s.e, size, shade, screenX, baseY);
+    } else if(s.kind==='streetlight'){
+      const baseY = horizon + size*0.05;
+      drawStreetlight(size, shade, screenX, baseY);
+    } else if(s.kind==='trafficlight'){
+      const baseY = horizon + size*0.05;
+      drawTrafficLight(s.p.seed, size, shade, screenX, baseY);
+    } else if(s.kind==='tree'){
+      const baseY = horizon + size*0.05;
+      drawTree(size, shade, screenX, baseY);
+    } else if(s.kind==='fooditem'){
+      const baseY = horizon + size*0.05;
+      drawFoodItem(s.p, size, shade, screenX, baseY);
+    } else if(s.kind==='shelf'){
+      const baseY = horizon + size*0.32;
+      drawShelf(s.p, size, shade, screenX, baseY);
+    }
+  }
+}
+
+function drawTree(size, shade, screenX, baseY){
+  ctx.save();
+  ctx.translate(screenX, baseY);
+  ctx.strokeStyle = `rgba(90,58,34,${shade})`;
+  ctx.lineWidth = Math.max(3,size*0.05);
+  ctx.beginPath(); ctx.moveTo(0,size*0.5); ctx.lineTo(0,-size*0.15); ctx.stroke();
+  ctx.fillStyle = `rgba(58,110,46,${shade})`;
+  ctx.beginPath(); ctx.arc(0,-size*0.42, size*0.32,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(-size*0.18,-size*0.26, size*0.22,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(size*0.18,-size*0.26, size*0.22,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawFoodItem(propData, size, shade, screenX, baseY){
+  ctx.save();
+  ctx.translate(screenX, baseY);
+  ctx.fillStyle = `rgba(0,0,0,${0.25*shade})`;
+  ctx.beginPath(); ctx.ellipse(0, size*0.2, size*0.13, size*0.04, 0,0,Math.PI*2); ctx.fill();
+  ctx.font = `${Math.max(14,size*0.3)}px serif`;
+  ctx.textAlign = 'center';
+  ctx.globalAlpha = shade;
+  ctx.fillText(propData.emoji || '🍎', 0, size*0.08);
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+function drawShelf(propData, size, shade, screenX, baseY){
+  ctx.save();
+  ctx.translate(screenX, baseY);
+  ctx.fillStyle = `rgba(0,0,0,${0.28*shade})`;
+  ctx.beginPath(); ctx.ellipse(0, size*0.46, size*0.24, size*0.06, 0,0,Math.PI*2); ctx.fill();
+
+  ctx.fillStyle = `rgba(84,54,32,${shade})`;
+  ctx.beginPath(); ctx.roundRect(-size*0.24, -size*0.5, size*0.48, size*0.94, size*0.03); ctx.fill();
+
+  ctx.fillStyle = `rgba(126,86,50,${shade})`;
+  ctx.fillRect(-size*0.19, -size*0.18, size*0.38, size*0.045);
+  ctx.fillRect(-size*0.19, size*0.14, size*0.38, size*0.045);
+
+  const items = (propData && propData.items) || ['🥫','🍞','🧴'];
+  ctx.font = `${Math.max(9,size*0.14)}px serif`;
+  ctx.textAlign = 'center';
+  ctx.globalAlpha = shade;
+  ctx.fillText(items[0]||'🥫', -size*0.1, -size*0.24);
+  ctx.fillText(items[1]||'🍞', size*0.1, -size*0.24);
+  ctx.fillText(items[2]||'🧴', 0, size*0.09);
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+function renderViewmodel(){
+  const w=canvas.width, h=canvas.height;
+  const bob = GAME.bobOffset || 0;
+  ctx.save();
+  ctx.translate(w/2, h - 6 + bob*0.5);
+  const scale = Math.min(w,h)*0.02;
+  ctx.strokeStyle = '#2a2b2f';
+  ctx.lineWidth = scale*0.9;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-scale*7, -scale*1.2);
+  ctx.lineTo(scale*7, -scale*1.2);
+  ctx.stroke();
+  ctx.fillStyle = '#1c1d21';
+  ctx.beginPath(); ctx.roundRect(-scale*8.4, -scale*2.4, scale*3, scale*2.6, scale*1); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(scale*5.4, -scale*2.4, scale*3, scale*2.6, scale*1); ctx.fill();
+  ctx.fillStyle = player.isEbe ? '#6e2323' : '#1c3b57';
+  ctx.beginPath(); ctx.ellipse(-scale*6.8, -scale*0.6, scale*2.4, scale*1.6, 0.3, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(scale*6.8, -scale*0.6, scale*2.4, scale*1.6, -0.3, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function renderMinimap(){
+  const size = minimapCanvas.width;
+  mmCtx.clearRect(0,0,size,size);
+  mmCtx.fillStyle = '#dfe3e6';
+  mmCtx.fillRect(0,0,size,size);
+
+  const range = TILE*9;
+  const scale = size/(range*2);
+  const cx = player.x, cy = player.y;
+
+  const x0 = Math.max(0, Math.floor((cx-range)/TILE));
+  const x1 = Math.min(MAP_SIZE, Math.ceil((cx+range)/TILE));
+  const y0 = Math.max(0, Math.floor((cy-range)/TILE));
+  const y1 = Math.min(MAP_SIZE, Math.ceil((cy+range)/TILE));
+
+  for(let y=y0;y<y1;y++){
+    for(let x=x0;x<x1;x++){
+      const sx = (x*TILE - (cx-range))*scale;
+      const sy = (y*TILE - (cy-range))*scale;
+      if(MAP[y][x]===1){
+        mmCtx.fillStyle = '#4a4f58';
+      } else if(IS_SHOP[y][x]){
+        mmCtx.fillStyle = '#c98a4b';
+      } else if(IS_GARDEN[y][x]){
+        mmCtx.fillStyle = '#7fae66';
+      } else if(IS_SIDEWALK[y][x]){
+        mmCtx.fillStyle = '#c7cbcd';
+      } else {
+        mmCtx.fillStyle = '#9a9ea1';
+      }
+      mmCtx.fillRect(sx, sy, TILE*scale+1, TILE*scale+1);
+    }
+  }
+  for(const e of entities){
+    const sx = (e.x - (cx-range))*scale;
+    const sy = (e.y - (cy-range))*scale;
+    if(sx<0||sx>size||sy<0||sy>size) continue;
+    mmCtx.beginPath();
+    mmCtx.fillStyle = e===player ? '#e6a417' : (e.isEbe? '#ff3b3b':'#1c6fe0');
+    mmCtx.arc(sx, sy, e===player?4:3, 0, Math.PI*2);
+    mmCtx.fill();
+  }
+  mmCtx.strokeStyle='#e6a417';
+  mmCtx.beginPath();
+  mmCtx.moveTo(size/2, size/2);
+  mmCtx.lineTo(size/2+Math.cos(player.angle)*10, size/2+Math.sin(player.angle)*10);
+  mmCtx.stroke();
+}
+
+/* ---------------- GAME LOOP ---------------- */
+let lastFrame = 0;
+
+function loop(now){
+  if(!GAME.running) return;
+  const dt = Math.min(0.05, (now-lastFrame)/1000);
+  lastFrame = now;
+
+  if(GAME.phase==='freeze'){
+    GAME.timeLeft -= dt;
+    timerEl.textContent = fmtTime(GAME.timeLeft);
+    timerEl.className='freeze';
+    phaseLabelEl.textContent = 'HAZIRLIK — EBE BEKLİYOR';
+    if(GAME.timeLeft<=0){
+      GAME.phase='hunt';
+      GAME.timeLeft = GAME.matchTime;
+    }
+  } else if(GAME.phase==='hunt'){
+    GAME.timeLeft -= dt;
+    timerEl.textContent = fmtTime(GAME.timeLeft);
+    timerEl.className='hunt';
+    phaseLabelEl.textContent = 'KOVALAMACA';
+    if(GAME.timeLeft<=0){
+      endMatch('kacanlar');
+      return;
+    }
+  }
+
+  playerMove(dt);
+  for(const e of entities){ if(e!==player) stepEntity(e, dt); }
+
+  const {zbuffer, horizon} = castRays();
+  renderSprites(zbuffer, horizon);
+  renderViewmodel();
+  renderMinimap();
+
+  requestAnimationFrame(loop);
+}
+
+function endMatch(winner){
+  GAME.running=false;
+  GAME.phase='over';
+  document.exitPointerLock && document.exitPointerLock();
+  hud.classList.remove('active');
+  vignette.classList.remove('active');
+  lockHint.classList.remove('active');
+  mobileControls.classList.remove('active');
+  endScreen.classList.add('active');
+
+  const playerWon = (winner==='ebe' && player.isEbe) || (winner==='kacanlar' && !player.isEbe);
+  endTitle.textContent = playerWon ? 'KAZANDIN' : 'KAYBETTİN';
+  endTitle.className = playerWon ? 'win' : 'lose';
+
+  if(winner==='ebe'){
+    endSub.textContent = 'Süre bitmeden herkes ebe oldu — EBELER KAZANDI.';
+  } else {
+    endSub.textContent = '5 dakika doldu, kaçanlardan biri hayatta kaldı — KAÇANLAR KAZANDI.';
+  }
+}
+
+restartBtn.addEventListener('click', ()=>{
+  endScreen.classList.remove('active');
+  menu.style.display='flex';
+});
+
+})();
+</script>
+</body>
+</html>

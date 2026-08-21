@@ -61,8 +61,11 @@
     color:var(--text-dim); font-size:15px; letter-spacing:3px;
     text-transform:uppercase; margin-top:8px; position:relative; z-index:2;
   }
-  #playBtn{
+  .menu-buttons{
     margin-top:46px; position:relative; z-index:2;
+    display:flex; gap:18px; flex-wrap:wrap; justify-content:center;
+  }
+  #playBtn{
     padding:18px 56px; font-size:22px; font-weight:800; letter-spacing:2px;
     text-transform:uppercase; color:var(--void);
     background:linear-gradient(135deg, var(--gold), #ff9d3b);
@@ -72,6 +75,16 @@
   }
   #playBtn:active{transform:translateY(6px); box-shadow:0 2px 0 #b8811f;}
   #playBtn:hover{filter:brightness(1.08);}
+  #horrorBtn{
+    padding:18px 40px; font-size:18px; font-weight:800; letter-spacing:2px;
+    text-transform:uppercase; color:#ffd8d8;
+    background:linear-gradient(135deg, #4a0d0d, #1a0505);
+    border:2px solid #7a1414; border-radius:6px; cursor:pointer;
+    box-shadow:0 8px 0 #2a0606, 0 12px 24px rgba(0,0,0,.6);
+    transition:transform .08s ease;
+  }
+  #horrorBtn:active{transform:translateY(6px); box-shadow:0 2px 0 #2a0606;}
+  #horrorBtn:hover{filter:brightness(1.2); border-color:#ff3b3b;}
   .menu-info{
     margin-top:34px; display:flex; gap:26px; position:relative; z-index:2;
     color:var(--text-dim); font-size:13px; flex-wrap:wrap; justify-content:center; max-width:640px;
@@ -309,7 +322,10 @@
   <div id="menu">
     <div class="brand">EBE<span>.</span>KAÇAN</div>
     <div class="tagline">skootır kovalamacası</div>
-    <button id="playBtn">OYNA</button>
+    <div class="menu-buttons">
+      <button id="playBtn">OYNA</button>
+      <button id="horrorBtn">KORKUNÇ MOD</button>
+    </div>
     <div class="menu-info">
       <div><b>WASD</b> hareket</div>
       <div><b>Fare</b> bakış</div>
@@ -751,7 +767,15 @@ const joystickThumb = document.getElementById('joystick-thumb');
 const btnRun = document.getElementById('btnRun');
 const btnTag = document.getElementById('btnTag');
 
+const horrorBtn = document.getElementById('horrorBtn');
+
 playBtn.addEventListener('click', ()=>{
+  GAME.horrorMode = false;
+  menu.style.display='none';
+  platformScreen.classList.add('active');
+});
+horrorBtn.addEventListener('click', ()=>{
+  GAME.horrorMode = true;
   menu.style.display='none';
   platformScreen.classList.add('active');
 });
@@ -782,6 +806,7 @@ const GAME = {
   bobTimer: 0,
   bobOffset: 0,
   isMobile: false,
+  horrorMode: false,
   joystick: {active:false, x:0, y:0, pointerId:null},
   lookPointerId: null,
   lookLast: null,
@@ -789,6 +814,105 @@ const GAME = {
 const STAMINA_DRAIN = 30;
 const STAMINA_REGEN = 16;
 const SPRINT_UNLOCK_AT = 18;
+
+/* ---------------- KORKUNÇ MOD SES SİSTEMİ (Web Audio, sentezlenmiş) ---------------- */
+let audioCtx = null;
+let horrorAmbient = null;
+
+function ensureAudioCtx(){
+  if(!audioCtx){
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if(audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function startHorrorAmbient(){
+  const a = ensureAudioCtx();
+  stopHorrorAmbient();
+
+  const master = a.createGain();
+  master.gain.value = 0;
+  master.connect(a.destination);
+  master.gain.linearRampToValueAtTime(0.22, a.currentTime+2.2);
+
+  const osc1 = a.createOscillator();
+  osc1.type = 'sine'; osc1.frequency.value = 54;
+  const osc1Gain = a.createGain(); osc1Gain.gain.value = 0.5;
+  osc1.connect(osc1Gain).connect(master);
+
+  const osc2 = a.createOscillator();
+  osc2.type = 'sawtooth'; osc2.frequency.value = 58.3;
+  const osc2Filter = a.createBiquadFilter();
+  osc2Filter.type='lowpass'; osc2Filter.frequency.value = 300;
+  const osc2Gain = a.createGain(); osc2Gain.gain.value = 0.16;
+  osc2.connect(osc2Filter).connect(osc2Gain).connect(master);
+
+  const lfo = a.createOscillator();
+  lfo.frequency.value = 0.11;
+  const lfoGain = a.createGain(); lfoGain.gain.value = 6;
+  lfo.connect(lfoGain).connect(osc1.frequency);
+
+  const bufSize = a.sampleRate*2;
+  const noiseBuf = a.createBuffer(1, bufSize, a.sampleRate);
+  const data = noiseBuf.getChannelData(0);
+  for(let i=0;i<bufSize;i++) data[i] = (Math.random()*2-1)*0.6;
+  const noiseSrc = a.createBufferSource();
+  noiseSrc.buffer = noiseBuf; noiseSrc.loop = true;
+  const noiseFilter = a.createBiquadFilter();
+  noiseFilter.type='bandpass'; noiseFilter.frequency.value=220; noiseFilter.Q.value=0.6;
+  const noiseGain = a.createGain(); noiseGain.gain.value=0.05;
+  noiseSrc.connect(noiseFilter).connect(noiseGain).connect(master);
+
+  osc1.start(); osc2.start(); lfo.start(); noiseSrc.start();
+
+  horrorAmbient = {master, nodes:[osc1,osc2,lfo,noiseSrc]};
+}
+
+function stopHorrorAmbient(){
+  if(horrorAmbient && audioCtx){
+    const {master, nodes} = horrorAmbient;
+    try{
+      master.gain.cancelScheduledValues(audioCtx.currentTime);
+      master.gain.setValueAtTime(master.gain.value, audioCtx.currentTime);
+      master.gain.linearRampToValueAtTime(0, audioCtx.currentTime+0.6);
+      nodes.forEach(n=>{ try{ n.stop(audioCtx.currentTime+0.7); }catch(e){} });
+    }catch(e){}
+    horrorAmbient = null;
+  }
+}
+
+function playJumpscare(){
+  const a = ensureAudioCtx();
+  const now = a.currentTime;
+  const master = a.createGain();
+  master.gain.value = 1;
+  master.connect(a.destination);
+
+  const bufSize = Math.floor(a.sampleRate*0.5);
+  const buf = a.createBuffer(1, bufSize, a.sampleRate);
+  const d = buf.getChannelData(0);
+  for(let i=0;i<bufSize;i++){ d[i] = (Math.random()*2-1) * Math.pow(1-i/bufSize, 0.3); }
+  const src = a.createBufferSource();
+  src.buffer = buf;
+  const hp = a.createBiquadFilter();
+  hp.type='highpass'; hp.frequency.value=380;
+  src.connect(hp).connect(master);
+  src.start(now);
+
+  const scream = a.createOscillator();
+  scream.type = 'sawtooth';
+  scream.frequency.setValueAtTime(1500, now);
+  scream.frequency.exponentialRampToValueAtTime(85, now+0.9);
+  const screamGain = a.createGain();
+  screamGain.gain.setValueAtTime(0.55, now);
+  screamGain.gain.exponentialRampToValueAtTime(0.001, now+0.9);
+  scream.connect(screamGain).connect(master);
+  scream.start(now); scream.stop(now+0.95);
+
+  master.gain.setValueAtTime(1, now);
+  master.gain.linearRampToValueAtTime(0.0001, now+1.0);
+}
 
 const hud = document.getElementById('hud');
 const timerEl = document.getElementById('timer');
@@ -848,6 +972,10 @@ function startMatch(){
     lockHint.classList.remove('active');
   } else {
     lockHint.classList.add('active');
+  }
+
+  if(GAME.horrorMode){
+    startHorrorAmbient();
   }
 
   lastFrame = performance.now();
@@ -1006,6 +1134,7 @@ function makeEbe(entity){
     updateRoleBadge();
     taggedBanner.classList.add('show');
     setTimeout(()=>taggedBanner.classList.remove('show'), 1800);
+    if(GAME.horrorMode) playJumpscare();
   }
   const remaining = entities.filter(e=>!e.isEbe).length;
   statRemaining.textContent = remaining;
@@ -1569,6 +1698,38 @@ function renderViewmodel(){
   ctx.restore();
 }
 
+function renderHorrorOverlay(horizon){
+  const w=canvas.width, h=canvas.height;
+  const cx = w/2;
+  const cy = horizon;
+  const t = performance.now()*0.001;
+  const flicker = 1 + Math.sin(t*7.3)*0.03 + (Math.random()-0.5)*0.05;
+  const baseR = Math.min(w,h)*0.36*flicker;
+  const grad = ctx.createRadialGradient(cx,cy, baseR*0.1, cx,cy, baseR);
+  grad.addColorStop(0, 'rgba(8,6,4,0)');
+  grad.addColorStop(0.5, 'rgba(4,3,2,0.5)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.96)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,w,h);
+}
+
+function renderFlashlightViewmodel(){
+  const w=canvas.width, h=canvas.height;
+  const bob = GAME.bobOffset || 0;
+  ctx.save();
+  ctx.translate(w*0.7, h - 8 + bob*0.5);
+  const scale = Math.min(w,h)*0.028;
+  ctx.rotate(-0.16);
+  ctx.fillStyle = '#17181b';
+  ctx.beginPath(); ctx.roundRect(-scale*1.3, -scale*7.2, scale*2.6, scale*7.6, scale*0.7); ctx.fill();
+  ctx.fillStyle = '#38393e';
+  ctx.beginPath(); ctx.roundRect(-scale*1.75, -scale*8.6, scale*3.5, scale*1.9, scale*0.5); ctx.fill();
+  const flicker = 0.78+Math.random()*0.22;
+  ctx.fillStyle = `rgba(255,244,196,${0.9*flicker})`;
+  ctx.beginPath(); ctx.ellipse(0, -scale*8.4, scale*1.15, scale*0.65, 0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
 function renderMinimap(){
   const size = minimapCanvas.width;
   mmCtx.clearRect(0,0,size,size);
@@ -1651,7 +1812,12 @@ function loop(now){
 
   const {zbuffer, horizon} = castRays();
   renderSprites(zbuffer, horizon);
-  renderViewmodel();
+  if(GAME.horrorMode){
+    renderHorrorOverlay(horizon);
+    renderFlashlightViewmodel();
+  } else {
+    renderViewmodel();
+  }
   renderMinimap();
 
   requestAnimationFrame(loop);
@@ -1666,6 +1832,7 @@ function endMatch(winner){
   lockHint.classList.remove('active');
   mobileControls.classList.remove('active');
   endScreen.classList.add('active');
+  stopHorrorAmbient();
 
   const playerWon = (winner==='ebe' && player.isEbe) || (winner==='kacanlar' && !player.isEbe);
   endTitle.textContent = playerWon ? 'KAZANDIN' : 'KAYBETTİN';
